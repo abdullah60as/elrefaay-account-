@@ -1,8 +1,8 @@
 /* الرفاعي — أوفلاين: كل الصفحات والملفات متخزنة على الجهاز */
-const CACHE = 'refaay-offline-v15';
+const CACHE = 'refaay-offline-v33';
 const SHELL = [
-  './', './index.html', './accounts.html', './admin.html',
-  './manifest.webmanifest', './manifest-admin.webmanifest',
+  './', './index.html', './accounts.html', './receipt-design.js',
+  './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   './apple-touch-icon.png', './favicon.ico'
 ];

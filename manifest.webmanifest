@@ -29,11 +29,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "shortcuts": [
-    {
-      "name": "لوحة التحكم",
-      "url": "./admin.html"
-    }
   ]
 }
