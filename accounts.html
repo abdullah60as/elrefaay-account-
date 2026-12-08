@@ -1434,7 +1434,7 @@ function renderPOS() {
     return `<div class="item${i.off ? ' off' : ''}" role="button" tabindex="0" data-act="${S.edit ? 'edititem' : 'add'}" data-id="${esc(i.id)}"><b>${esc(i.name)}</b><span class="itemfoot"><span class="p num">${money(i.price)}</span>${q && !S.edit ? `<span class="mini"><b class="qn num">${n0(q)}</b><button class="dec" data-act="quickdec" data-id="${esc(i.id)}" aria-label="نقص واحد">−</button></span>` : ''}</span></div>`;
   }).join('');
 }
-function payLaterNow() { return S.payLater === null || S.payLater === undefined ? S.type === 'delivery' : !!S.payLater; }
+function payLaterNow() { return S.payLater === null || S.payLater === undefined ? (S.type === 'delivery' || S.type === 'dine') : !!S.payLater; }
 function cartTotals() { const l = Object.values(S.cart); return {count: sum(l, x => x.q), total: sum(l, x => x.q * x.p)}; }
 function renderCartBar() {
   const t = cartTotals();
@@ -1696,19 +1696,20 @@ function collectOrders(list, print) {
   const who = collectWho(), now = new Date().toISOString(), sh = openShift();
   const byDay = {};
   list.forEach(({d, no}) => { byDay[d] = byDay[d] || new Set(); byDay[d].add(+no); });
-  let n = 0, tot = 0, last = null;
+  let n = 0, tot = 0, last = null; const dineOut = [];
   Object.keys(byDay).forEach(d => {
     const next = {orders: dayOrders(d).map(o => {
       if (!byDay[d].has(+o.no) || o.x || isPaid(o)) return o;
       n++; tot += o.total;
       const u = {...o, ps: 'paid', st: 'done', paidAt: now, doneAt: now, paidBy: who || 'غير مسجل', ...(sh ? {paidShift: sh.id} : {})};
-      last = {u, d}; return u;
+      last = {u, d}; if (u.type === 'dine') dineOut.push(u); return u;
     })};
     S.days[d] = next; save(() => db.doc('days/' + d).set(next));
   });
   render();
   toast(n ? 'تم إنهاء ' + n0(n) + ' أوردر · ' + money(tot) : 'لا يوجد أوردر مستحق');
-  if (print && last) { $('#printArea').innerHTML = receiptHTML(last.u, last.d); window.print(); }
+  if (print && last) { if (prIsReady()) customerReceipt(last.u); else { $('#printArea').innerHTML = receiptHTML(last.u, last.d); window.print(); } }
+  else if (dineOut.length) dineOut.forEach(u => customerReceipt(u));
 }
 function renderRep() {
   if (S.tab !== 'rep') return;
@@ -2354,7 +2355,7 @@ function saveOrder() {
   toast('تم حفظ الفاتورة رقم ' + n0(no) + ' · ' + money(order.total) + (order.ps === 'due' ? ' · مستحقة' : ''));
   save(() => db.doc('days/' + day).set(next));
   stationTickets(order);
-  if (order.type !== 'delivery' && restAutoPrint()) customerReceipt(order);
+  if (order.type === 'takeaway' && restAutoPrint()) customerReceipt(order);
 }
 function receiptText(o) {
   const head = [restName(), 'فاتورة رقم ' + o.no + ' — ' + timeLabel(o.t)];
