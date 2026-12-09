@@ -1,5 +1,5 @@
 /* الرفاعي — أوفلاين: كل الصفحات والملفات متخزنة على الجهاز */
-const CACHE = 'refaay-offline-v33';
+const CACHE = 'refaay-offline-v41';
 const SHELL = [
   './', './index.html', './accounts.html', './receipt-design.js',
   './manifest.webmanifest',

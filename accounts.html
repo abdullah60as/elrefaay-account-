@@ -210,7 +210,7 @@ nav button{position:relative}
     <p class="muted small" style="margin:0 0 10px">اكتب اسم المستخدم وكود المطعم اللي جالك من صاحب البرنامج عشان تفتح بيانات مطعمك.</p>
     <form class="form" id="codeForm">
       <div class="full"><label for="userInput">اسم المستخدم</label><input id="userInput" maxlength="20" autocapitalize="none" autocomplete="username" spellcheck="false" required placeholder="مثال: elamir"></div>
-      <div class="full"><label for="codeInput">كود المطعم</label><input id="codeInput" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required placeholder="مثال: R7K2Q9"></div>
+      <div class="full"><label for="codeInput">كود المطعم — 6 حروف أو أرقام إنجليزي (كبير أو صغير مش فارق)</label><input id="codeInput" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required placeholder="مثال: R7K2Q9" dir="ltr" style="text-transform:uppercase;letter-spacing:2px;text-align:center;font-weight:700"></div>
       <button class="btn primary full" type="submit">فتح المطعم</button>
     </form>
     <p class="muted small" id="codeMsg"></p>
@@ -361,7 +361,7 @@ S.me = null; S.users = []; S.usersLoaded = false;
 /* ---------- saving: one write at a time ---------- */
 let queue = Promise.resolve();
 function save(fn) {
-  queue = queue.then(fn).then(() => setSync('تم الحفظ')).catch(e => { toast('تعذر الحفظ: ' + (e && (e.message || e.code) || 'خطأ')); setSync('تعذر الحفظ'); });
+  queue = queue.then(fn).then(() => { setSync('تم الحفظ'); setTimeout(() => { try { syncStatus(); } catch (e) {} }, 1600); }).catch(e => { toast('تعذر الحفظ: ' + (e && (e.message || e.code) || 'خطأ')); setSync('تعذر الحفظ'); });
   return queue;
 }
 function setSync(t) { $('#sync').textContent = t; }
@@ -422,7 +422,7 @@ function stCfg() {
   let loc = {};
   try { loc = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch (e) { loc = {}; }
   const sh = stRemote().print || {};
-  return Object.assign({}, ST_DEF, loc, sh);
+  return Object.assign({}, ST_DEF, sh, loc);
 }
 function stPushRemote(field, val) {
   try {
@@ -433,8 +433,11 @@ function stPushRemote(field, val) {
   } catch (e) { console.error('settings push', e); }
 }
 function stSaveCfg(c) {
-  try { localStorage.setItem(ST_KEY, JSON.stringify(c)); } catch (e) {}
-  stPushRemote('print', c);
+  let cur = {};
+  try { cur = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch (e) { cur = {}; }
+  const next = Object.assign({}, cur, c);
+  try { localStorage.setItem(ST_KEY, JSON.stringify(next)); } catch (e) {}
+  stPushRemote('print', next);
 }
 /* أول مرة بعد التحديث: لو فايربيز لسه مفيهوش الإعدادات والجهاز عنده نسخة قديمة،
    بنرفعها مرة واحدة عشان اللي اتظبط قبل كده ما يضيعش. */
@@ -446,6 +449,13 @@ function stSettingsMigrate() {
   try { lp = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); } catch (e) {}
   try { lm = JSON.parse(localStorage.getItem(ST_STATIONS_KEY) || 'null'); } catch (e) {}
   if (!x2.print && lp && Object.keys(lp).length) stPushRemote('print', lp);
+  else if (x2.print && Object.keys(x2.print).length) {
+    try {
+      let lc = {};
+      try { lc = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch (e) { lc = {}; }
+      localStorage.setItem(ST_KEY, JSON.stringify(Object.assign({}, x2.print, lc)));
+    } catch (e) {}
+  }
   const rm = stStationsRemote();
   if (rm) {
     ST_STATIONS = rm;
@@ -473,6 +483,11 @@ function stDownloadBridge() {
 }
 function stSaveShared(patch) {
   try {
+    try {
+      let lc = {};
+      try { lc = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch (e) { lc = {}; }
+      localStorage.setItem(ST_KEY, JSON.stringify(Object.assign({}, lc, patch)));
+    } catch (e) {}
     const cur = Object.assign({}, (S.x2 && S.x2['x2-meta']) || {});
     cur.print = Object.assign({}, cur.print || {}, patch);
     S.x2 = S.x2 || {}; S.x2['x2-meta'] = cur;
@@ -641,7 +656,7 @@ function monoLogo(img, maxH, maxW) {
 }
 function stCanvas(st, o, items, unknown, both, wOverride) {
   const W = (+(wOverride || stCfg().width) === 384) ? 384 : 576;
-  /* حجم خط وشعار التيكت جايين من التصميم في الإعدادات */
+  /* حجم خط وشعار التيكت جايين من التصميم في لوحة التحكم */
   const TS = window.RD ? RD.ticketScale(dsCfg()) : {kf: 1, kl: 1};
   const kf = TS.kf, kl = TS.kl;
   const sc = px => Math.max(6, Math.round(px * kf));
@@ -1026,7 +1041,7 @@ function stationSettingsSheet() {
         '<div style="margin-top:6px;text-align:center">' + (c.logo
           ? '<img src="' + c.logo + '" style="max-width:150px;max-height:80px;border-radius:8px"><div><button class="btn" type="button" data-act="stlogodel" style="margin-top:6px">حذف الشعار</button></div>'
           : '<span class="muted small">لا يوجد شعار</span>') + '</div></div>' +
-      '<div class="full"><label for="stName">اسم المطعم (اختياري، يظهر أسفل الشعار)</label><input id="stName" maxlength="40" value="' + esc(c.name || '') + '"></div>' +
+      '<div class="full"><label for="stPrintName">اسم المطعم (اختياري، يظهر أسفل الشعار)</label><input id="stPrintName" maxlength="40" value="' + esc(c.name || '') + '"></div>' +
       '<div class="full"><label for="stW">عرض ورق طابعة الأقسام</label><select id="stW"><option value="576"' + (+c.width === 384 ? '' : ' selected') + '>80mm</option><option value="384"' + (+c.width === 384 ? ' selected' : '') + '>58mm</option></select></div>' +
       (on
         ? '<div class="full"><label for="stK">رقم تعريف طابعة المطبخ (تطبيق RollCast، زر Copy ID) — لو البلوتوث مش شغال</label><input id="stK" dir="ltr" maxlength="60" value="' + esc(c.kitchen) + '"></div>' +
@@ -1483,6 +1498,7 @@ function renderUsers() {
       </div>
       ${us.map(u => `<div class="li"><div class="grow"><b>${esc(u.name)}</b> <span class="pill">${esc(roleOf(u))}</span>${S.me && S.me.id === u.id ? ' <span class="muted small">(إنت)</span>' : ''}<div class="muted small">${esc(permLabel(u))}</div></div><button class="btn sm" data-act="edituser" data-id="${esc(u.id)}" type="button">تعديل</button></div>`).join('') || '<div class="muted small">لسه مفيش مستخدمين.</div>'}
     </div>
+    ${FB_GOOGLE ? '' : '<div class="note" style="background:#fff6e5;color:#8a5a1f;margin-bottom:10px"><b>الجهاز ده مش داخل بحساب صاحب المطعم.</b><br>أي مستخدم تضيفه أو تعدّله هنا بيتحفظ على الجهاز ده بس، ومش بيروح للسيرفر ولا لأجهزة المطعم التانية. عشان يتحفظ للكل، لازم جهاز يدخل بحساب صاحب المطعم مرة.</div>'}
     <div class="note">الرقم السري بيتحفظ مشفّر ومحدش يقدر يقراه. كل عملية بتتسجل باسم المستخدم اللي عاملها.<br>الكاشير بيبيع ويسجل الفواتير، المحاسب بيشوف التقارير والأرباح والوردية، أمين المخزن على المخزون والجرد والموردين، والمدير بيشوف كل حاجة.</div>`;
 }
 function userSheet(id, preset) {
@@ -1513,7 +1529,7 @@ async function saveUserForm(e) {
   const docv = {name, perms, salt, pinHash: hash, createdAt: (cur && cur.createdAt) || new Date().toISOString()};
   closeSheet();
   save(() => db.doc('users/' + (id || uid())).set(docv));
-  toast('اتحفظ المستخدم');
+  toast(FB_GOOGLE ? 'اتحفظ المستخدم' : 'اتحفظ على الجهاز ده بس — مش متزامن');
 }
 function doLogout() {
   S.me = null; S.tab = 'home'; closeSheet();
@@ -1536,7 +1552,7 @@ function listen(path, apply) {
     if (snap.metadata && snap.metadata.fromCache) {
       if (!live) setSync('جاري التحميل…');
     } else {
-      stop(); setSync('جاهز'); hideNetBanner();
+      stop(); syncStatus(); hideNetBanner();
     }
     render();
   }, e => {
@@ -1597,20 +1613,26 @@ const FB_CFG = {apiKey: 'AIzaSyCqupMRfrCvWpF2re2WuUTADwT_U5LwZ-E', authDomain: '
 let FB_BASE = '';
 const FB_COLS = ['meta', 'menu', 'days', 'expenses', 'stock', 'workers', 'payroll', 'riders', 'users'];
 const FB_KEY = 'refaay-sync-v1';
-let FB_DB = null, FB_M = null, FB_BUSY = false, FB_TIMER = null, FB_ERR = '';
+let FB_DB = null, FB_M = null, FB_BUSY = false, FB_TIMER = null, FB_ERR = '', FB_TRIES = 0;
+let FB_PULL_FAILS = 0;
 const FB_OWNER = 'abdo169saf@gmail.com';
 let FB_AUTH = null, FB_AUTHMODS = null, FB_USER = null, FB_GOOGLE = '';
 function syncState() { try { const o = JSON.parse(localStorage.getItem(FB_KEY) || 'null'); if (o && typeof o === 'object') return o; } catch (e) {} return {dev: '', pending: {}, at: {}}; }
 function syncSave(st) { try { localStorage.setItem(FB_KEY, JSON.stringify(st)); } catch (e) {} }
 function syncDev() { const st = syncState(); if (!st.dev) { st.dev = 'd' + Math.random().toString(36).slice(2, 9); syncSave(st); } return st.dev; }
 function syncPendingCount() { return Object.keys(syncState().pending || {}).length; }
+/* الجهاز اللي مش داخل بحساب صاحب المطعم مش بيقدر يرفع للسحابة،
+   فبنقول الحقيقة بدل ما الحالة تفضل «جاري المزامنة» على طول */
+function syncCanWrite() { return !!FB_GOOGLE; }
+function syncDeviceLine(n) { return 'شغال على الجهاز ده' + (n ? (' · ' + n0(n) + ' تعديل محفوظ هنا') : ''); }
 function syncStatus() {
   const n = syncPendingCount();
   if (!REST_CODE) { setSync('جاهز للدخول'); return; }
   if (!navigator.onLine) { setSync(n ? ('أوفلاين · ' + n0(n) + ' تعديل مستني المزامنة') : 'أوفلاين على الجهاز'); return; }
+  if (!syncCanWrite()) { setSync(syncDeviceLine(n)); return; }
   if (FB_ERR) { setSync('المزامنة فشلت'); return; }
-  if (n) { setSync('جاري المزامنة…'); return; }
-  setSync(FB_DB ? 'متزامن' : 'جاهز');
+  if (n) { setSync(FB_TRIES < 3 ? 'جاري المزامنة…' : ('مستني الرفع · ' + n0(n) + ' تعديل')); return; }
+  setSync('متزامن');
 }
 function syncQueue(p, data) {
   const st = syncState(); st.pending = st.pending || {}; st.at = st.at || {};
@@ -1695,11 +1717,13 @@ function fbMerge(col, id, local, remote) {
   return Object.assign({}, local || {}, remote || {});
 }
 async function fbPull() {
-  let n = 0, META_CHANGED = false;
+  let n = 0, META_CHANGED = false, USERS_CHANGED = false; FB_PULL_FAILS = 0;
   for (const col of FB_COLS) {
     try {
       const snap = await FB_M.getDocs(FB_M.collection(FB_DB, FB_BASE + '/' + col));
+      const seen = new Set();
       snap.forEach(d => {
+        seen.add(d.id);
         const data = d.data() || {};
         const at = +data._at || 0;
         const p = col + '/' + d.id;
@@ -1714,8 +1738,19 @@ async function fbPull() {
         const st2 = syncState(); st2.at = st2.at || {}; st2.at[p] = at; syncSave(st2);
         if (changed) { n++; syncQueue(p, merged); if (col === 'meta' && d.id === 'app') META_CHANGED = true; }
       });
-    } catch (e) { FB_ERR = (e && e.message) || 'فشل التحميل'; }
+      /* مستخدم اتشال من لوحة الإدارة: بنشيله من الجهاز كمان.
+         بنسيب اللي اتعمل هنا ولسه ما اترفعش للسحابة (ليه تعديل في الطابور) */
+      if (col === 'users' && seen.size) {
+        const pend = syncState().pending || {};
+        Object.keys(LOCAL.users || {}).forEach(id => {
+          if (seen.has(id) || pend['users/' + id]) return;
+          delete LOCAL.users[id]; USERS_CHANGED = true;
+        });
+        if (USERS_CHANGED) { try { dbPersist(); } catch (e) {} }
+      }
+    } catch (e) { FB_PULL_FAILS++; FB_ERR = (e && e.message) || 'فشل التحميل'; }
   }
+  if (USERS_CHANGED) { try { dbNotify('users'); } catch (e) {} }
   if (n) { try { dbPersist(); } catch (e) {} render(); }
   if (META_CHANGED && LOCAL.meta && LOCAL.meta.app) { try { applyRestMeta(LOCAL.meta.app); } catch (e) {} }
   return n;
@@ -1729,10 +1764,27 @@ async function fbAnon() {
     return (r && r.user) || null;
   } catch (e) { return null; }
 }
+/* تسجيل المطعم في قايمة لوحة التحكم (codes) — كده لوحة التحكم تشوف كل المطاعم
+   من أي جهاز وأي لينك، من غير ما تعتمد على ذاكرة المتصفح. */
+let FB_REG_AT = 0;
+async function fbRegisterCode(force) {
+  try {
+    if (!REST_CODE || !FB_DB || !FB_M || !FB_GOOGLE) return false;
+    if (!force && Date.now() - FB_REG_AT < 3 * 3600 * 1000) return false;
+    FB_REG_AT = Date.now();
+    const r = restInfo();
+    const nm = String(r.name || '').trim();
+    const payload = {user: REST_USER || '', at: new Date().toISOString(), _at: Date.now()};
+    if (nm) payload.name = nm;
+    await FB_M.setDoc(FB_M.doc(FB_DB, 'codes/' + REST_CODE), payload, {merge: true});
+    return true;
+  } catch (e) { console.error('register code', e); return false; }
+}
 async function syncRun() {
   if (FB_BUSY) return;
   if (!navigator.onLine) { syncStatus(); return; }
   FB_BUSY = true;
+  if (syncPendingCount()) FB_TRIES++;
   try {
     if (!(await fbEnsure())) { syncStatus(); return; }
     if (!FB_USER) { try { await fbAnon(); } catch (e) {} }
@@ -1754,6 +1806,8 @@ async function syncRun() {
           : ('فشل الإرسال: ' + (c || (e && e.message) || 'خطأ'));
       }
     }
+    try { fbRegisterCode(false); } catch (e) {}
+    if (!syncPendingCount()) FB_TRIES = 0;
     syncStatus();
   } finally { FB_BUSY = false; }
 }
@@ -1827,11 +1881,20 @@ async function openRestaurant(rawUser, rawCode) {
   if (!navigator.onLine) { if (m) m.textContent = 'محتاج نت أول مرة عشان نحمّل بيانات المطعم. البيانات اللي اتفتحت قبل كده بتشتغل أوفلاين.'; return true; }
   try {
     if (!(await fbEnsure())) { if (m) m.textContent = 'تعذر الوصول لفايربيز — اتأكد من النت وحاول تاني'; return true; }
-    await fbPull();
+    await Promise.race([fbPull(), new Promise(r => setTimeout(() => { FB_PULL_FAILS++; r(null); }, 15000))]);
     const meta = (LOCAL.meta || {}).app;
     const remoteUser = String((meta || {}).user || '').trim();
     const wrongUser = !!meta && !!remoteUser && remoteUser.toLowerCase() !== user.toLowerCase();
     if (meta && !wrongUser) applyRestMeta(meta);
+    if ((!meta || wrongUser) && (FB_PULL_FAILS || !FB_USER)) {
+      /* القراءة نفسها فشلت (نت أو صلاحيات) — ده مش معناه إن الكود غلط */
+      if (m) m.textContent = 'مش قادر أوصل لبيانات المطعم من السيرفر. اتأكد من النت وحاول تاني. الكود اللي كتبته لسه زي ما هو.';
+      try { localStorage.removeItem(TENANT_KEY); localStorage.removeItem(DB_KEY); localStorage.removeItem(FB_KEY); } catch (e) {}
+      setRestCode('', ''); document.body.classList.add('locked');
+      const cg2 = $('#codeGate'); if (cg2) cg2.hidden = false;
+      const ug2 = $('#userGate'); if (ug2) ug2.hidden = true;
+      return false;
+    }
     if (!meta || wrongUser) {
       if (m) m.textContent = 'اسم المستخدم أو الكود غلط. اتأكد منهم أو كلم صاحب البرنامج.';
       try { localStorage.removeItem(TENANT_KEY); localStorage.removeItem(DB_KEY); localStorage.removeItem(FB_KEY); } catch (e) {}
@@ -1880,6 +1943,17 @@ async function boot() {
     S.usersLoaded = true;
     const live = !(s.metadata && s.metadata.fromCache);
     if (live && !S.users.length) seedAdmin();
+    /* المستخدم اللي شغال على الجهاز لو اتشال من الإدارة بيخرج فورًا،
+       واللي لسه موجود بيتحدّث بصلاحياته الجديدة */
+    if (S.me) {
+      const fresh = S.users.find(u => u.id === S.me.id);
+      if (!fresh) {
+        try { sessionStorage.removeItem('rf_uid'); } catch (e) {}
+        S.me = null; S.tab = 'home';
+        try { closeSheet(); } catch (e) {}
+        toast('حسابك اتشال من الإدارة — كلّم المدير');
+      } else { S.me = fresh; }
+    }
     if (live || S.users.length) applyUserGate();
   });
   loadAreas();
@@ -1958,8 +2032,8 @@ function receiptHTML(o, d) {
     <div class="rc-thanks">${esc(ri.footer || 'شكرًا لزيارتكم ❤')}</div>
     <div class="rc-credit">تم تصميم البرنامج بواسطة عبدالله أشرف · <bdi>01066305338</bdi></div></div>`;
 }
-/* ---------- تصميم الإيصال اللي جاي من الإعدادات ----------
-   شاشة الحسابات مفيهاش أي أدوات تصميم. التصميم بيتعمل في الإعدادات وبيوصل هنا
+/* ---------- تصميم الإيصال اللي جاي من لوحة التحكم ----------
+   شاشة الحسابات مفيهاش أي أدوات تصميم. التصميم بيتعمل في لوحة التحكم وبيوصل هنا
    مع بيانات المطعم، ولو الجهاز لسه ماستقبلش النسخة الجديدة بيقرأ آخر نسخة عليه. */
 function dsLocal() { try { return JSON.parse(localStorage.getItem(RD.KEY) || 'null'); } catch (e) { return null; } }
 function dsRemote() { try { return ((S.x2 && S.x2['x2-meta']) || {}).receipt || null; } catch (e) { return null; } }
@@ -1997,13 +2071,18 @@ async function receiptCanvas(o, D) {
 }
 async function shareReceiptImage(o) {
   toast('جاري تجهيز صورة الفاتورة...');
-  try {
-    const cv = await receiptCanvas(o);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    const f = new File([blob], 'invoice-' + o.no + '.png', {type: 'image/png'});
-    if (navigator.canShare && navigator.canShare({files: [f]})) { await navigator.share({files: [f]}); }
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); toast('تم حفظ الصورة'); }
-  } catch (e) { if (!e || e.name !== 'AbortError') toast('تعذر إنشاء الصورة'); }
+  let url = '';
+  try { const cv = await receiptCanvas(o); url = cv.toDataURL('image/png'); }
+  catch (e) { toast('تعذر إنشاء الصورة'); return; }
+  if (!url) { toast('تعذر إنشاء الصورة'); return; }
+  openSheet('<div class="row"><h3 class="grow">فاتورة رقم ' + n0(o.no) + '</h3><button class="btn sm" data-act="close" type="button">إغلاق</button></div>' +
+    '<div style="text-align:center;margin:6px 0"><img src="' + url + '" alt="فاتورة رقم ' + n0(o.no) + '" style="max-width:100%;border-radius:10px;border:1px solid #e5e7eb"></div>' +
+    '<p class="muted small" style="margin:0">اضغط مطوّل على الصورة لحفظها في صور الموبايل، أو استخدم الزر تحت.</p>' +
+    '<button class="btn primary full" data-act="imgsave" data-no="' + esc(o.no) + '" type="button">حفظ الصورة</button>');
+}
+function saveReceiptImg(src, no) {
+  try { const a = document.createElement('a'); a.href = src; a.download = 'invoice-' + (no || '') + '.png'; a.click(); toast('تم حفظ الصورة'); }
+  catch (e) { toast('تعذر حفظ الصورة'); }
 }
 function renderHome() {
   if (S.tab !== 'home') return;
@@ -2346,7 +2425,18 @@ function renderShift() {
       ${f.os.length ? f.os.map(o => `<div class="li"><div class="grow"><b class="num">${n0(o.no)}</b> <span class="muted small">${timeLabel(o.t)} · ${typeLabel(o.type)} · ${o.pay === 'cash' ? 'نقدي' : 'فيزا'}${o.paidAt ? ' · حصّلها ' + esc(o.paidBy || '') + ' ' + esc(hm(o.paidAt)) : ''}</span><div class="small muted">${o.items.map(i => esc(i.n) + ' ×' + n0(i.q)).join('، ')}</div></div><b class="num">${money(o.total)}</b></div>`).join('') : '<div class="empty">لا توجد فواتير محصلة في هذه الوردية بعد.</div>'}
     </div>${logHTML}`;
 }
+/* كود المطعم بيتحوّل لحروف كبيرة أول ما يكتب، عشان الصغير والكبير ما يفرقوش */
+function upCode(el) {
+  if (!el) return;
+  const v = String(el.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (v !== el.value) {
+    const at = el.selectionStart;
+    el.value = v;
+    try { el.setSelectionRange(Math.min(at, v.length), Math.min(at, v.length)); } catch (e) {}
+  }
+}
 document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'codeInput') { upCode(e.target); return; }
   if (e.target.classList && e.target.classList.contains('cnt')) {
     const d = countDraft(); d.vals[e.target.dataset.id] = e.target.value;
     const x = S.stock.find(v => v.id === e.target.dataset.id);
@@ -3177,6 +3267,7 @@ document.addEventListener('click', async e => {
     case 'invsearch': S.invQ = ($('#invQ') || {}).value || ''; render(); break;
     case 'orider': S.rider = v; openCart(); break;
     case 'imgrc': { const hit = findOrder(b.dataset.no); if (hit) shareReceiptImage(hit.o); break; }
+    case 'imgsave': { const im = document.querySelector('#sheetCard img'); if (im && im.src) saveReceiptImg(im.src, b.dataset.no); break; }
     case 'printrc': { const hit = findOrder(b.dataset.no); if (hit) prPrintOrder(hit.o); break; }
     case 'printrep': { printReport(v); break; }
     case 'printopen': { const hit = findOrder(b.dataset.no); if (!hit) break; toast('جاري طباعة فاتورة #' + n0(hit.o.no)); prPrintOrder(hit.o); break; }
@@ -3305,7 +3396,7 @@ document.addEventListener('submit', e => {
       bridge: $('#stBridge') ? g('stBridge') : c0.bridge
     });
     stSaveShared({
-      name: $('#stName') ? g('stName') : c0.name,
+      name: $('#stPrintName') ? g('stPrintName') : c0.name,
       kip: $('#stKip') ? g('stKip') : c0.kip,
       gip: $('#stGip') ? g('stGip') : c0.gip,
       port: $('#stPort') ? (+g('stPort') || 9100) : c0.port,
@@ -3408,12 +3499,53 @@ document.addEventListener('submit', e => {
   }
 });
 
+/* ---------- تشغيل من لينك جاهز (#setup=) ----------
+   لوحة التحكم بتعمل لينك جواه منيو المطعم وإعداداته، فالجهاز الجديد يفتح
+   من غير نت ومن غير تسجيل دخول. بعد ما نقراه بنشيله من العنوان. */
+function rfB64uToBytes(str) {
+  const t = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  const pad = t.length % 4 ? '='.repeat(4 - (t.length % 4)) : '';
+  const bin = atob(t + pad);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+async function rfUnpack(payload) {
+  const kind = String(payload).charAt(0), bytes = rfB64uToBytes(String(payload).slice(1));
+  if (kind === 'j') return JSON.parse(new TextDecoder().decode(bytes));
+  if (typeof DecompressionStream !== 'function') throw new Error('no-gunzip');
+  const ds = new DecompressionStream('gzip');
+  const w = ds.writable.getWriter();
+  w.write(bytes); w.close();
+  const buf = await new Response(ds.readable).arrayBuffer();
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+async function rfApplySetup() {
+  const h = String(location.hash || '');
+  if (h.indexOf('#setup=') !== 0) return false;
+  let o = null;
+  try { o = await rfUnpack(h.slice(7)); } catch (e) { return false; }
+  if (!o || o.v !== 1 || !o.code || !o.user) return false;
+  const db0 = {meta: {app: o.meta || {}}, menu: o.menu || {}, users: o.users || {}, days: {}, expenses: {}, stock: {}, workers: {}, payroll: {}, riders: {}};
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(db0));
+    localStorage.setItem(TENANT_KEY, JSON.stringify({user: String(o.user), code: String(o.code).toUpperCase()}));
+    if (o.rest) db0.days['x2-meta'] = {rest: o.rest};
+    localStorage.setItem(DB_KEY, JSON.stringify(db0));
+    if (o.print) localStorage.setItem(ST_KEY, JSON.stringify(o.print));
+    if (o.stations) localStorage.setItem(ST_STATIONS_KEY, JSON.stringify(o.stations));
+  } catch (e) { return false; }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  return true;
+}
+
+await rfApplySetup();
 initAuth();
 
 /* ================= إضافات النسخة الأوفلاين =================
    1) تبويب «الطابعات»: إعدادات المطبخ والشواية + توزيع الأصناف
-   2) اسم المطعم من الإعدادات (نسخة بيضاء: مفيش أي اسم مطعم مفروض)
-   3) مزامنة مع الإعدادات على نفس الجهاز
+   2) اسم المطعم من لوحة التحكم (نسخة بيضاء: مفيش أي اسم مطعم مفروض)
+   3) مزامنة مع لوحة التحكم على نفس الجهاز
    4) زرار الرجوع في أندرويد */
 
 /* ---------- أدوار جاهزة ---------- */
@@ -3537,7 +3669,7 @@ function restNameRaw() {
   return '';
 }
 function restName() { return restNameRaw() || 'المطعم'; }
-/* بيانات المطعم والفاتورة: نفس مكان الاسم في days/x2-meta.rest عشان تتشارك مع الإعدادات */
+/* بيانات المطعم والفاتورة: نفس مكان الاسم في days/x2-meta.rest عشان تتشارك مع لوحة التحكم */
 function restInfo() {
   let r = {};
   try { r = ((S.x2 && S.x2['x2-meta']) || {}).rest || {}; } catch (e) { r = {}; }
@@ -3552,6 +3684,7 @@ function payLabel(o) {
 function restSave(patch) {
   const cur = Object.assign({}, (S.x2 && S.x2['x2-meta']) || {});
   cur.rest = Object.assign({}, cur.rest || {}, patch);
+  try { fbRegisterCode(true); } catch (e) {}
   S.x2 = S.x2 || {}; S.x2['x2-meta'] = cur;
   if (db) save(() => db.doc('days/x2-meta').set(cur));
   const r = cur.rest || {};
@@ -3561,9 +3694,11 @@ function restSave(patch) {
 }
 function syncCard() {
   const n = syncPendingCount();
-  const line = FB_ERR ? ('المزامنة فشلت: ' + FB_ERR)
-    : !navigator.onLine ? ('أوفلاين · ' + n0(n) + ' تعديل مستني المزامنة')
-    : n ? ('جاري المزامنة… · ' + n0(n) + ' تعديل') : 'متزامن';
+  const line = !navigator.onLine ? (n ? ('أوفلاين · ' + n0(n) + ' تعديل مستني المزامنة') : 'أوفلاين على الجهاز')
+    : !syncCanWrite() ? syncDeviceLine(n)
+    : FB_ERR ? ('المزامنة فشلت: ' + FB_ERR)
+    : n ? (FB_TRIES < 3 ? ('جاري المزامنة… · ' + n0(n) + ' تعديل') : ('مستني الرفع · ' + n0(n) + ' تعديل'))
+    : 'متزامن';
   return '<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px">المزامنة مع فايربيز</h3>' +
     '<div class="muted small" style="margin-bottom:8px">البرنامج شغال أوفلاين بالكامل. البيانات بتترفع لوحدها تحت مسار مطعمك أول ما النت يرجع. الدخول بجوجل مش مطلوب للعميل — لو صاحب المطعم عايز يشوف بياناته على أي جهاز بيدخل بحسابه.</div>' +
     '<div class="small" style="margin-bottom:8px">الحالة: <b>' + esc(line) + '</b></div>' +
@@ -3589,7 +3724,7 @@ function restCard() {
     '</form></div>';
 }
 
-/* ---------- اسم المطعم من الإعدادات ---------- */
+/* ---------- اسم المطعم من لوحة التحكم ---------- */
 function hexRgb(h) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim());
   if (!m) return null;
@@ -3618,7 +3753,7 @@ function applyRest() {
   } catch (e) {}
 }
 
-/* ---------- مزامنة مع الإعدادات على نفس الجهاز ---------- */
+/* ---------- مزامنة مع لوحة التحكم على نفس الجهاز ---------- */
 try {
   window.addEventListener('storage', e => {
     if (!e.key) return;
