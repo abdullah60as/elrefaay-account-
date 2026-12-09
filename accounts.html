@@ -2145,7 +2145,7 @@ function renderCust() {
 function renderMore() {
   if (S.tab !== 'more') return;
   const extra = can('admin') ? [['users', '👥', 'المستخدمين والصلاحيات', 'أسماء وأرقام سرية وصلاحيات']] : [];
-  $('#moreBox').innerHTML = restCard() + syncCard() + [...[['shift', '🧮', 'الوردية', 'فتح وإقفال وردية وفرق الدرج'], ['pl', '📈', 'الأرباح والخسائر', 'صافي الشهر وهامش الربح'], ['exp', '💸', 'المصروفات', 'مشتريات وغاز وإيجار'], ['stock', '📦', 'المخزون', 'الخامات وتنبيه النواقص'], ['count', '🧮', 'الجرد', 'عدّ الخامات وتطبيق الفرق'], ['sup', '🚚', 'الموردين', 'توريد ومشتريات'], ['work', '👨‍🍳', 'العمال', 'مرتبات وسلف وخصومات']], ...extra].filter(([t]) => tabAllowed(t)).map(([t, ic, tt, d]) => `<button class="moreli" data-act="gotab" data-v="${t}"><span class="hic">${ic}</span><span class="grow" style="text-align:right"><b>${tt}</b><div class="muted small">${d}</div></span><span class="muted">‹</span></button>`).join('');
+  $('#moreBox').innerHTML = restCard() + syncCard() + [...[['shift', '🧮', 'الوردية', 'فتح وإقفال وردية وفرق الدرج'], ['pl', '📈', 'الأرباح والخسائر', 'صافي الشهر وهامش الربح'], ['exp', '💸', 'المصروفات', 'مشتريات وغاز وإيجار'], ['stock', '📦', 'المخزون', 'الخامات وتنبيه النواقص'], ['count', '🧮', 'الجرد', 'عدّ الخامات وتطبيق الفرق'], ['sup', '🚚', 'الموردين', 'توريد ومشتريات'], ['work', '👨‍🍳', 'العمال', 'مرتبات وسلف وخصومات']], ...extra].filter(([t]) => tabAllowed(t)).map(([t, ic, tt, d]) => `<button class="moreli" data-act="gotab" data-v="${t}"><span class="hic">${ic}</span><span class="grow" style="text-align:right"><b>${tt}</b><div class="muted small">${d}</div></span><span class="muted">‹</span></button>`).join('') + `<button class="moreli" data-act="rfadmin"><span class="hic">🗂</span><span class="grow" style="text-align:right"><b>لوحة التحكم</b><div class="muted small">المنيو والأسعار والأقسام والطابعات</div></span><span class="muted">‹</span></button>`;
 }
 function renderOpen() {
   if (S.tab !== 'open') return;
@@ -3184,6 +3184,7 @@ document.addEventListener('click', async e => {
     case 'stassign': stAssign(id, v); break;
     case 'stbulk': stBulk(v); break;
     case 'newrole': userSheet('', v); break;
+    case 'rfadmin': location.href = './admin.html'; break;
     case 'sttest': stationTest(v); break;
     case 'fbsignin': fbSignIn(); break;
     case 'changecode': {
