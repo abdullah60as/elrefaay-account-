@@ -201,7 +201,7 @@ body{padding-bottom:40px}
     <h3 style="margin-bottom:10px">مين اللي بيدخل؟</h3>
     <form class="form" id="gateForm">
       <div class="full"><label for="gUser">المستخدم</label><select id="gUser"></select></div>
-      <div class="full"><label for="gPin">الرقم السري</label><input id="gPin" type="password" inputmode="numeric" autocomplete="off" required></div>
+      <div class="full"><label for="gPin">الرقم السري</label><input id="gPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
       <button class="btn primary full" type="submit">دخول</button>
     </form>
     <p class="muted small" id="gateMsg" style="margin:10px 0 0">لوحة التحكم بتفتح بنفس المستخدمين والأرقام السرية اللي في الحسابات.</p>
@@ -267,6 +267,19 @@ async function sha(pin, salt) {
 function users() { return Object.keys(DB.users || {}).map(id => Object.assign({id}, DB.users[id])); }
 function allowedUsers() { return users().filter(u => (u.perms || []).includes('admin') || (u.perms || []).includes('menu')); }
 
+/* ---------- الصلاحيات ---------- */
+function myPerms() { return (ME && Array.isArray(ME.perms)) ? ME.perms : []; }
+function isAdmin() { return myPerms().indexOf('admin') >= 0; }
+function canMenu() { return isAdmin() || myPerms().indexOf('menu') >= 0; }
+const TAB_PERMS = {menu: canMenu, st: canMenu, cats: canMenu, areas: isAdmin, set: isAdmin, bak: isAdmin};
+function tabAllowed(t) { const f = TAB_PERMS[t]; return !!(f && f()); }
+function firstAllowedTab() { const t = ['menu', 'st', 'cats', 'areas', 'set', 'bak'].find(x => tabAllowed(x)); return t || ''; }
+function noPerm(what) { toast((what ? what + ' ' : '') + 'للمدير بس'); }
+function applyPerms() {
+  document.querySelectorAll('#tabs .chip').forEach(b => { if (!tabAllowed(b.dataset.t)) b.remove(); });
+  if (!tabAllowed(ST.tab)) ST.tab = firstAllowedTab();
+}
+
 /* ---------- الدخول ---------- */
 function fillGate() {
   const us = allowedUsers();
@@ -276,14 +289,48 @@ function fillGate() {
     $('#gateMsg').textContent = 'مفيش مستخدمين على الجهاز ده. افتح «الحسابات» الأول ودخل بحساب المدير، وبعد كده ارجع هنا.';
   }
 }
+const LOCK_KEY = 'rf_admin_gate_lock', LOCK_MAX = 5, LOCK_MS = 10 * 60 * 1000;
+function saveLock(s) { try { localStorage.setItem(LOCK_KEY, JSON.stringify(s)); } catch (e) {} }
+function lockState() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s || typeof s !== 'object') s = {};
+  if (typeof s.n !== 'number') s.n = 0;
+  if (typeof s.until !== 'number') s.until = 0;
+  if (s.until && s.until <= Date.now()) { s = {n: 0, until: 0}; saveLock(s); }
+  return s;
+}
+function lockLeft(s) { return Math.max(0, (s.until || 0) - Date.now()); }
+function showLock() {
+  $('#gateMsg').textContent = 'محاولات كتير — جرب بعد ١٠ دقايق';
+  const b = document.querySelector('#gateForm button[type="submit"]');
+  if (b) b.disabled = true;
+}
+function refreshLock() {
+  const b = document.querySelector('#gateForm button[type="submit"]');
+  if (lockLeft(lockState()) > 0) { showLock(); return; }
+  if (b && b.disabled) { b.disabled = false; if ($('#gateMsg').textContent.indexOf('محاولات كتير') === 0) $('#gateMsg').textContent = ''; }
+}
+
 async function tryLogin(e) {
   e.preventDefault();
+  if (lockLeft(lockState()) > 0) { showLock(); return; }
   const id = $('#gUser').value, pin = $('#gPin').value.trim();
   const u = users().find(x => x.id === id);
   if (!u) { $('#gateMsg').textContent = 'اختار المستخدم'; return; }
   if (!u.salt || !u.pinHash) { $('#gateMsg').textContent = 'المستخدم ده ملوش رقم سري'; return; }
+  if (!/^\d{4,6}$/.test(pin)) { $('#gateMsg').textContent = 'الرقم السري من 4 لـ6 أرقام'; return; }
   const h = await sha(pin, u.salt);
-  if (h !== u.pinHash) { $('#gateMsg').textContent = 'الرقم السري غلط'; $('#gPin').value = ''; return; }
+  if (h !== u.pinHash) {
+    $('#gPin').value = '';
+    const s = lockState();
+    s.n = (s.n || 0) + 1;
+    if (s.n >= LOCK_MAX) { s.n = 0; s.until = Date.now() + LOCK_MS; saveLock(s); showLock(); return; }
+    saveLock(s);
+    $('#gateMsg').textContent = 'الرقم السري غلط';
+    return;
+  }
+  saveLock({n: 0, until: 0});
   ME = u;
   try { sessionStorage.setItem('rf_admin_uid', u.id); } catch (er) {}
   $('#gateMsg').textContent = '';
@@ -294,11 +341,13 @@ function showPanel() {
   $('#panel').hidden = false;
   $('#logout').hidden = false;
   $('#sub').textContent = ME ? ('داخل باسم ' + ME.name) : '';
+  applyPerms();
   render();
 }
 
 /* ---------- رسم ---------- */
 function render() {
+  if (!tabAllowed(ST.tab)) ST.tab = firstAllowedTab();
   document.querySelectorAll('#tabs .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === ST.tab)));
   const v = $('#view');
   if (ST.tab === 'menu') v.innerHTML = viewMenu();
@@ -306,7 +355,8 @@ function render() {
   else if (ST.tab === 'cats') v.innerHTML = viewCats();
   else if (ST.tab === 'set') v.innerHTML = viewSettings();
   else if (ST.tab === 'areas') v.innerHTML = viewAreas();
-  else v.innerHTML = viewBackup();
+  else if (ST.tab === 'bak') v.innerHTML = viewBackup();
+  else v.innerHTML = '<div class="card"><b>مفيش صلاحية لعرض الصفحة دي</b></div>';
 }
 
 function catsList() {
@@ -356,7 +406,7 @@ function viewStations() {
       <div class="muted small" style="margin-top:10px">${all.length} صنف · ${all.filter(i => (STATIONS[norm(i.name)] || []).includes('kitchen')).length} للمطبخ · ${all.filter(i => (STATIONS[norm(i.name)] || []).includes('grill')).length} للشواية${un.length ? ' · <span class="warn">' + un.length + ' من غير قسم</span>' : ''}</div>
     </div>
     ${order.map(k => `<div class="card sect"><h3 style="margin-bottom:4px">${esc(k)}</h3><div class="list">${byCat[k].map(row).join('')}</div></div>`).join('')}
-    <div class="card sect">
+    ${isAdmin() ? `<div class="card sect">
       <b>عناوين الطابعات</b>
       <p class="muted small" style="margin:6px 0 10px">دي نفس إعدادات تبويب «الطابعات» في الحسابات. الاختبار بيتم من هناك.</p>
       <form class="form" id="prForm">
@@ -368,7 +418,7 @@ function viewStations() {
         <div class="full"><label for="pW">عرض الورق</label><select id="pW"><option value="576"${+PRINT.width === 384 ? '' : ' selected'}>80mm</option><option value="384"${+PRINT.width === 384 ? ' selected' : ''}>58mm</option></select></div>
         <button class="btn primary full" type="submit">حفظ عناوين الطابعات</button>
       </form>
-    </div>`;
+    </div>` : ''}`;
 }
 
 function viewCats() {
@@ -439,6 +489,7 @@ function viewSettings() {
 }
 
 function viewBackup() {
+  if (!isAdmin()) return `<div class="card"><b>النسخة الاحتياطية للمدير بس</b></div>`;
   return `
     <div class="card sect">
       <b>نسخة احتياطية</b>
@@ -480,10 +531,14 @@ document.addEventListener('click', async e => {
   const cat = e.target.closest('[data-cat]');
   if (cat) { ST.cat = cat.dataset.cat; render(); return; }
   const tab = e.target.closest('#tabs .chip');
-  if (tab) { ST.tab = tab.dataset.t; render(); window.scrollTo(0, 0); return; }
+  if (tab) { if (!tabAllowed(tab.dataset.t)) { noPerm(); return; } ST.tab = tab.dataset.t; render(); window.scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
+  const MENU_ACTS = ['newitem', 'edititem', 'delitem', 'stassign', 'stbulk', 'rencat'];
+  if (MENU_ACTS.indexOf(act) >= 0 && !canMenu()) { noPerm(); return; }
+  if (act === 'ardel' && !isAdmin()) { noPerm(); return; }
+  if ((act === 'bakdl' || act === 'bakup') && !isAdmin()) { toast('النسخة الاحتياطية للمدير بس'); return; }
   if (act === 'newitem') { itemSheet(''); return; }
   if (act === 'edititem') { itemSheet(id); return; }
   if (act === 'delitem') {
@@ -549,6 +604,7 @@ document.addEventListener('submit', e => {
   if (f.id === 'gateForm') { tryLogin(e); return; }
   if (f.id === 'itemForm') {
     e.preventDefault();
+    if (!canMenu()) { noPerm(); return; }
     const id = f.dataset.id || ('m' + Date.now().toString(36));
     const old = DB.menu[id];
     const name = $('#iName').value.trim(), price = +$('#iPrice').value, cat = $('#iCat').value.trim();
@@ -565,6 +621,7 @@ document.addEventListener('submit', e => {
   }
   if (f.id === 'restForm') {
     e.preventDefault();
+    if (!isAdmin()) { noPerm(); return; }
     saveRest({name: $('#rName').value.trim()});
     $('#brand').textContent = $('#rName').value.trim() ? ('لوحة تحكم ' + $('#rName').value.trim()) : 'لوحة تحكم المطعم';
     render(); toast('اتحفظ الاسم');
@@ -572,6 +629,7 @@ document.addEventListener('submit', e => {
   }
   if (f.id === 'arForm') {
     e.preventDefault();
+    if (!isAdmin()) { noPerm(); return; }
     const nm = $('#arN').value.trim(), fe = +$('#arF').value || 0;
     if (!nm) { toast('اكتب اسم المنطقة'); return; }
     const list = areasList();
@@ -582,6 +640,7 @@ document.addEventListener('submit', e => {
   }
   if (f.id === 'prForm') {
     e.preventDefault();
+    if (!isAdmin()) { noPerm(); return; }
     PRINT = Object.assign({}, PRINT, {
       on: $('#pOn').checked, name: $('#pName').value.trim(),
       kip: $('#pK').value.trim(), gip: $('#pG').value.trim(),
@@ -614,6 +673,8 @@ $('#toAcc').onclick = () => { location.href = './accounts.html'; };
 /* ---------- تشغيل ---------- */
 loadAll();
 fillGate();
+refreshLock();
+setInterval(refreshLock, 1000);
 (function boot() {
   const nm = (restMeta().rest || {}).name || '';
   if (nm) $('#brand').textContent = 'لوحة تحكم ' + nm;
