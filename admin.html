@@ -201,7 +201,7 @@ body{padding-bottom:40px}
     <h3 style="margin-bottom:10px">مين اللي بيدخل؟</h3>
     <form class="form" id="gateForm">
       <div class="full"><label for="gUser">المستخدم</label><select id="gUser"></select></div>
-      <div class="full"><label for="gPin">الرقم السري</label><input id="gPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
+      <div class="full"><label for="gPin">الرقم السري</label><input id="gPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></div>
       <button class="btn primary full" type="submit">دخول</button>
     </form>
     <p class="muted small" id="gateMsg" style="margin:10px 0 0">لوحة التحكم بتفتح بنفس المستخدمين والأرقام السرية اللي في الحسابات.</p>
@@ -240,9 +240,35 @@ function loadAll() {
   try { STATIONS = JSON.parse(localStorage.getItem(ST_STATIONS_KEY) || '{}') || {}; } catch (e) { STATIONS = {}; }
   try { PRINT = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch (e) { PRINT = {}; }
 }
-function persistDB() { try { localStorage.setItem(DB_KEY, JSON.stringify(DB)); } catch (e) { toast('تعذر الحفظ: مساحة التخزين مليانة'); } }
-function persistStations() { try { localStorage.setItem(ST_STATIONS_KEY, JSON.stringify(STATIONS)); } catch (e) {} }
-function persistPrint() { try { localStorage.setItem(ST_KEY, JSON.stringify(PRINT)); } catch (e) {} }
+const FB_KEY = 'refaay-sync-v1';
+const FB_COLS = ['meta', 'menu', 'days', 'expenses', 'stock', 'workers', 'payroll', 'riders', 'users'];
+/* أي تعديل من اللوحة بيتحط في نفس طابور المزامنة بتاع الحسابات */
+function queueSync(oldDb, newDb) {
+  let st;
+  try { st = JSON.parse(localStorage.getItem(FB_KEY) || 'null'); } catch (e) { st = null; }
+  if (!st || typeof st !== 'object') st = {dev: '', pending: {}, at: {}};
+  st.pending = st.pending || {}; st.at = st.at || {};
+  const at = Date.now();
+  FB_COLS.forEach(col => {
+    const o = oldDb[col] || {}, n = newDb[col] || {};
+    Object.keys(Object.assign({}, o, n)).forEach(id => {
+      if (JSON.stringify(o[id]) === JSON.stringify(n[id])) return;
+      const p = col + '/' + id;
+      st.pending[p] = {data: n[id] === undefined ? null : n[id], at};
+      st.at[p] = at;
+    });
+  });
+  localStorage.setItem(FB_KEY, JSON.stringify(st));
+}
+function writeDB(next) {
+  let old = {};
+  try { old = JSON.parse(localStorage.getItem(DB_KEY) || '{}') || {}; } catch (e) {}
+  localStorage.setItem(DB_KEY, JSON.stringify(next));
+  queueSync(old, next);
+}
+function persistDB() { try { writeDB(DB); } catch (e) { toast('تعذر الحفظ: مساحة التخزين مليانة'); } }
+function persistStations() { try { localStorage.setItem(ST_STATIONS_KEY, JSON.stringify(STATIONS)); const m = restMeta(); m.stations = STATIONS; DB.days['x2-meta'] = m; persistDB(); } catch (e) {} }
+function persistPrint() { try { localStorage.setItem(ST_KEY, JSON.stringify(PRINT)); const m = restMeta(); m.print = Object.assign({}, m.print, PRINT); DB.days['x2-meta'] = m; persistDB(); } catch (e) {} }
 function items() { return Object.keys(DB.menu).map(id => Object.assign({id}, DB.menu[id])); }
 function restMeta() { DB.days = DB.days || {}; const m = DB.days['x2-meta'] || {}; m.rest = m.rest || {}; return m; }
 function saveRest(patch) {
@@ -319,7 +345,7 @@ async function tryLogin(e) {
   const u = users().find(x => x.id === id);
   if (!u) { $('#gateMsg').textContent = 'اختار المستخدم'; return; }
   if (!u.salt || !u.pinHash) { $('#gateMsg').textContent = 'المستخدم ده ملوش رقم سري'; return; }
-  if (!/^\d{4,6}$/.test(pin)) { $('#gateMsg').textContent = 'الرقم السري من 4 لـ6 أرقام'; return; }
+  if (!/^\d{3,12}$/.test(pin)) { $('#gateMsg').textContent = 'اكتب الرقم السري أرقام بس'; return; }
   const h = await sha(pin, u.salt);
   if (h !== u.pinHash) {
     $('#gPin').value = '';
@@ -586,7 +612,7 @@ document.addEventListener('click', async e => {
       const j = JSON.parse(txt);
       if (!j || !j.db || typeof j.db !== 'object') { toast('الملف مش نسخة احتياطية صحيحة'); return; }
       if (!confirm('هيتم استبدال كل البيانات الحالية بالنسخة دي. تكمل؟')) return;
-      localStorage.setItem(DB_KEY, JSON.stringify(j.db));
+      writeDB(j.db);
       if (j.stations) localStorage.setItem(ST_STATIONS_KEY, JSON.stringify(j.stations));
       if (j.print) localStorage.setItem(ST_KEY, JSON.stringify(j.print));
       loadAll(); render(); toast('تم الاسترجاع');
