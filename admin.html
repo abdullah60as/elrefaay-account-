@@ -212,6 +212,7 @@ body{padding-bottom:40px}
       <button class="chip" data-t="menu" aria-pressed="true">المنيو</button>
       <button class="chip" data-t="st" aria-pressed="false">المطبخ والشواية</button>
       <button class="chip" data-t="cats" aria-pressed="false">الأقسام</button>
+      <button class="chip" data-t="areas" aria-pressed="false">مناطق التوصيل</button>
       <button class="chip" data-t="set" aria-pressed="false">إعدادات</button>
       <button class="chip" data-t="bak" aria-pressed="false">نسخة احتياطية</button>
     </div>
@@ -304,6 +305,7 @@ function render() {
   else if (ST.tab === 'st') v.innerHTML = viewStations();
   else if (ST.tab === 'cats') v.innerHTML = viewCats();
   else if (ST.tab === 'set') v.innerHTML = viewSettings();
+  else if (ST.tab === 'areas') v.innerHTML = viewAreas();
   else v.innerHTML = viewBackup();
 }
 
@@ -379,6 +381,35 @@ function viewCats() {
     </div>`;
 }
 
+function areasList() {
+  const m = restMeta();
+  if (!Array.isArray(m.areas)) m.areas = [];
+  return m.areas;
+}
+function saveAreas(list) {
+  const m = restMeta();
+  m.areas = list;
+  DB.days['x2-meta'] = m;
+  persistDB();
+}
+function viewAreas() {
+  const list = areasList();
+  return `
+    <div class="card sect">
+      <b>مناطق التوصيل</b>
+      <p class="muted small" style="margin:6px 0 10px">المنطقة وسعر التوصيل بتاعها. الكاشير بيختار المنطقة في أوردر التوصيل، والرسوم بتتضاف على الإجمالي لوحدها.</p>
+      <div class="list">${list.map((a, i) => `<div class="li"><div class="grow"><b>${esc(a.name)}</b><div class="muted small">${a.fee} ج</div></div><button class="btn sm danger" type="button" data-act="ardel" data-v="${i}">حذف</button></div>`).join('') || '<div class="empty">مفيش مناطق لسه</div>'}</div>
+    </div>
+    <div class="card sect">
+      <b>إضافة منطقة</b>
+      <form class="form" id="arForm" style="margin-top:10px">
+        <div class="full"><label for="arN">اسم المنطقة</label><input id="arN" type="text" maxlength="40" placeholder="مثال: كفر داود" required></div>
+        <div class="full"><label for="arF">رسوم التوصيل (جنيه)</label><input id="arF" type="number" inputmode="decimal" min="0" step="0.5" placeholder="20" required></div>
+        <button class="btn primary full" type="submit">إضافة المنطقة</button>
+      </form>
+      <p class="muted small" style="margin:8px 0 0">لو مفيش مناطق، الكاشير بيكتب الرسوم بإيده في كل أوردر.</p>
+    </div>`;
+}
 function viewSettings() {
   const m = restMeta();
   const nm = (m.rest && m.rest.name) || '';
@@ -459,6 +490,11 @@ document.addEventListener('click', async e => {
     if (ST.armed !== 'd' + id) { ST.armed = 'd' + id; b.classList.add('armed'); b.textContent = 'اضغط تاني للتأكيد'; return; }
     ST.armed = null; delete DB.menu[id]; persistDB(); closeSheet(); render(); toast('اتحذف الصنف'); return;
   }
+  if (act === 'ardel') {
+    const i = +v; const list = areasList();
+    if (!isNaN(i) && list[i]) { const nm = list[i].name; list.splice(i, 1); saveAreas(list); render(); toast('اتشالت ' + nm); }
+    return;
+  }
   if (act === 'stassign') {
     const it = DB.menu[id]; if (!it) return;
     const k = norm(it.name), cur = (STATIONS[k] || []).slice();
@@ -532,6 +568,16 @@ document.addEventListener('submit', e => {
     saveRest({name: $('#rName').value.trim()});
     $('#brand').textContent = $('#rName').value.trim() ? ('لوحة تحكم ' + $('#rName').value.trim()) : 'لوحة تحكم المطعم';
     render(); toast('اتحفظ الاسم');
+    return;
+  }
+  if (f.id === 'arForm') {
+    e.preventDefault();
+    const nm = $('#arN').value.trim(), fe = +$('#arF').value || 0;
+    if (!nm) { toast('اكتب اسم المنطقة'); return; }
+    const list = areasList();
+    if (list.some(a => a.name === nm)) { toast('المنطقة دي موجودة بالفعل'); return; }
+    list.push({name: nm, fee: fe});
+    saveAreas(list); render(); toast('اتضافت ' + nm);
     return;
   }
   if (f.id === 'prForm') {
