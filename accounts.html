@@ -1003,6 +1003,10 @@ async function stLegacyJobs(jobs, o) {
     const miss = jobs.filter(j => !c[j.st]);
     if (miss.length) stBanner('رقم تعريف طابعة ' + miss.map(j => ST_NAMES[j.st]).join(' و') + ' ناقص، تيكتها ما اتبعتش. حددها من تبويب الطابعات.');
     const send = jobs.filter(j => c[j.st]);
+    /* رقم طابعة كل قسم لازم يتبعت مع تيكته — من غيره RollCast بيروح للـDefault
+       وتيكت المطبخ بيطلع من طابعة الشواية. الاختبار والإيصال بيبعتوا الرقم صح،
+       ومسار الأوردر ده هو الوحيد اللي كان بيبعته ناقص. */
+    send.forEach(j => { j.printer = c[j.st]; });
     if (send.length) await stFireTogether(send, false);
     return;
   }
